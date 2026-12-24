@@ -38,43 +38,29 @@ snapshot_date,week_number,policy_start_year,...
 
 ## 🚀 使用方法
 
-### 方法 1: 通过 Claude 对话（最简单）
+### 方法 1: 通过 AI Agent 对话
 
-直接告诉我:
-
-```
-我有第42-46周的保单数据,请分析这5周的业务趋势
-```
-
-或者更具体:
+提供真实的多周 CSV 文件路径并说明分析目标，例如:
 
 ```
-分析最近5周的:
-1. 保费增长趋势
-2. 综合成本率变化
-3. 新能源车占比演变
-4. 各分支机构表现对比
+我有 data/week_42.csv 到 data/week_46.csv，请先校验数据并分析这 5 周的保费、综合成本率与新能源车趋势
 ```
 
-我会自动:
-1. 加载所有周的数据
-2. 计算趋势指标
-3. 生成交互式仪表板
-4. 提供洞察和建议
+Agent 会先运行 `scripts/multi_week_analyzer.py` 校验并产出结构化 JSON，再按需要生成解读或组装 HTML 图表。
 
 ---
 
 ### 方法 2: 使用脚本
 
 ```bash
-# 使用通配符加载所有周数据
-python scripts/multi_week_analyzer.py "data/*周*.csv"
+# 先校验多周文件
+python3 scripts/multi_week_analyzer.py "data/*周*.csv" --validate-only
 
-# 或指定周范围
-python scripts/multi_week_analyzer.py data/week_{42..46}.csv
+# 使用通配符加载所有周数据并输出 JSON 文件
+python3 scripts/multi_week_analyzer.py "data/*周*.csv" --output analysis.json
 
-# 输出 JSON 数据
-python scripts/multi_week_analyzer.py "data/*.csv" > analysis.json
+# 或直接传入多个文件路径（也可重定向 stdout，日志已分离到 stderr）
+python3 scripts/multi_week_analyzer.py data/week_{42..46}.csv > analysis.json
 ```
 
 ---
@@ -267,32 +253,19 @@ q4_weeks = range(40, 53)  # 第40-52周
 
 ## 📤 导出与分享
 
-### HTML 交互式报告
+### 结构化 JSON 数据包（脚本内置）
 
 ```bash
-# 生成完整的交互式仪表板
-python scripts/multi_week_analyzer.py "data/*.csv" \
-  --format html \
-  --output weekly_trend_report.html
+# 输出完整的周度与多维度趋势 JSON
+python3 scripts/multi_week_analyzer.py "data/*.csv" \
+  --output weekly_trend_data.json
 ```
 
-### PowerPoint 演示
+### HTML / PPTX / Excel 导出说明
 
-```bash
-# 生成管理层汇报PPT
-python scripts/multi_week_analyzer.py "data/*.csv" \
-  --format pptx \
-  --output monthly_review.pptx
-```
-
-### Excel 数据表
-
-```bash
-# 导出详细数据到Excel
-python scripts/multi_week_analyzer.py "data/*.csv" \
-  --format xlsx \
-  --output trend_analysis.xlsx
-```
+`scripts/multi_week_analyzer.py` 当前仅直接输出 JSON，**未内置** `--format html` / `pptx` / `xlsx` 导出参数：
+- **HTML 交互式报告**：基于上述 JSON 与 `assets/themes.json` 组装页面。
+- **PPTX / Excel / PDF**：需使用外部转换工具或另行编写导出脚本（切勿将真实业务明细提交到公开仓库）。
 
 ---
 
@@ -324,13 +297,15 @@ data/
 2. **保费增长率** - 规模发展
 3. **新能源车占比** - 结构变化
 
-### 4. 设置预警阈值
+### 4. 自定义预警阈值（示例，非脚本内置）
+
+若需在自定义分析脚本或报告中标记异常，可由业务方明确阈值后配置（以下数值仅为示例）：
 
 ```python
 ALERT_THRESHOLDS = {
-    'combined_ratio': 95,      # 综合成本率超95%
-    'loss_ratio': 85,          # 赔付率超85%
-    'week_growth': -5          # 周保费下降超5%
+    'combined_ratio': 95,      # 示例：综合成本率超 95%
+    'loss_ratio': 85,          # 示例：赔付率超 85%
+    'week_growth': -5          # 示例：周保费下降超 5%
 }
 ```
 
@@ -374,7 +349,7 @@ df_weekly = df_weekly.interpolate(method='linear')
 - `references/data-schema.md` - 数据字段说明
 - `references/troubleshooting.md` - 故障排除
 
-需要帮助? 直接问 Claude:
+需要帮助? 可提供具体报错信息与脱敏样本咨询 Agent:
 ```
 我的多周趋势图显示异常,请帮我排查
 如何解读这个成本率波动?

@@ -8,36 +8,40 @@ pip install pandas numpy --break-system-packages
 
 ## 🚀 5分钟快速上手
 
-### 方法 1: 使用 Claude 直接生成
+### 方法 1: 通过 AI Agent 协作使用
 
-最简单的方式是直接告诉 Claude:
+在提供本地 CSV 文件路径的前提下，可向支持本 Skill 的 Agent 发起委托，例如：
 
 ```
-请用我的保单数据生成综合业务分析仪表板
+请用 data/week_46.csv 生成综合业务分析汇总，并组装交互式 HTML 仪表板
 ```
 
-Claude 会自动:
-1. 读取你的数据
-2. 计算关键指标
-3. 生成交互式 HTML 仪表板
-4. 提供下载链接
+Agent 应按以下可验证顺序执行：
+1. 调用 `scripts/generate_dashboard.py --validate-only` 或直接加载校验数据
+2. 运行脚本计算核心指标与维度 JSON（纯 JSON 输出至 stdout 或 `--output`）
+3. 仅在用户需要 HTML 时，基于实测 JSON 与 `assets/themes.json` 组装仪表板文件
+4. 如实报告任何缺失字段、零分母警告或未执行项
 
 ---
 
 ### 方法 2: 命令行使用
 
 ```bash
-# 综合分析
-python scripts/generate_dashboard.py data.csv comprehensive
+# 仅校验数据
+python3 scripts/generate_dashboard.py --input data.csv --mode comprehensive --validate-only
+
+# 综合分析（位置参数或命名参数均可，输出结构化 JSON）
+python3 scripts/generate_dashboard.py data.csv comprehensive
+python3 scripts/generate_dashboard.py --input data.csv --mode comprehensive --output summary.json
 
 # 新能源车专项分析
-python scripts/generate_dashboard.py data.csv nev
+python3 scripts/generate_dashboard.py --input data.csv --mode nev --output nev_summary.json
 
 # 分支机构绩效
-python scripts/generate_dashboard.py data.csv branch
+python3 scripts/generate_dashboard.py --input data.csv --mode branch --output branch_summary.json
 
 # 风险分级分析
-python scripts/generate_dashboard.py data.csv risk
+python3 scripts/generate_dashboard.py --input data.csv --mode risk --output risk_summary.json
 ```
 
 ---
@@ -87,16 +91,18 @@ python scripts/generate_dashboard.py data.csv risk
 
 ## 📊 理解输出结果
 
-### 核心指标卡片
+### 核心指标字段（脚本 JSON 输出）
 
-- **总保费规模**: 签单保费总和(亿元)
-- **保单件数**: 承保保单总数(万件)
-- **赔付率**: 已发生赔款 / 满期保费
-- **费用率**: 费用金额 / 签单保费
-- **综合成本率**: 赔付率 + 费用率 (< 100% 为盈利)
-- **边际贡献**: 保费 - 赔款 - 费用 (万元)
+- **total_premium**: 签单保费总和（万元）
+- **total_policies**: 承保保单总数（件）
+- **loss_ratio**: 赔付率 = 已发生赔款 / 满期保费 × 100%
+- **expense_ratio**: 费用率 = 费用金额 / 签单保费 × 100%
+- **combined_ratio**: 综合成本率 = 赔付率 + 费用率
+- **total_margin / margin_ratio**: 基于 `marginal_contribution_amount_yuan` 汇总的边际贡献（万元）及边际贡献率（%）
 
-### 健康度判断标准
+### 参考健康度区间（非硬编码阈值）
+
+以下区间仅供通用参考，实际业务考核或预警标准以用户约定为准：
 
 | 指标 | 优秀 | 良好 | 合格 | 需改进 |
 |------|------|------|------|--------|
@@ -130,13 +136,13 @@ python scripts/generate_dashboard.py data.csv risk
 WEEK=$(date +%V)
 DATA_FILE="2025保单第${WEEK}周变动成本明细表.csv"
 
-# 生成报告
-python scripts/generate_dashboard.py \
-    "$DATA_FILE" \
-    comprehensive \
-    > "outputs/week_${WEEK}_report.html"
+# 生成结构化 JSON 汇总
+python3 scripts/generate_dashboard.py \
+    --input "$DATA_FILE" \
+    --mode comprehensive \
+    --output "outputs/week_${WEEK}_summary.json"
 
-echo "第 ${WEEK} 周报告已生成"
+echo "第 ${WEEK} 周 JSON 汇总已生成"
 ```
 
 ---
@@ -189,20 +195,11 @@ echo "第 ${WEEK} 周报告已生成"
 
 ---
 
-## 📥 导出格式
+## 📥 输出形态说明
 
-支持多种输出格式:
-
-- **HTML** - 交互式仪表板 (默认)
-- **PDF** - 适合打印和邮件分享
-- **PPTX** - 演示文稿格式
-- **Excel** - 数据明细表
-
-示例:
-```
-生成 PDF 版本的周报
-导出 PPT 格式的分支机构排名
-```
+- **JSON** - 脚本直接输出的结构化汇总（默认输出至 `stdout`，或通过 `--output` 写文件）
+- **HTML** - 需基于脚本生成的 JSON 与 `assets/themes.json` 另行组装交互式页面
+- **PDF / PPTX / Excel** - 本仓库脚本未内置对应导出器；如确需导出，须借助外部工具或在确认需求后单独实现
 
 ---
 
@@ -218,7 +215,7 @@ echo "第 ${WEEK} 周报告已生成"
 
 ## 📞 需要帮助?
 
-直接问 Claude:
+可向 Agent 询问口径或排查问题（纯咨询场景不会擅自执行脚本或修改文件）:
 ```
 这个指标是什么意思?
 为什么新能源车赔付率这么高?

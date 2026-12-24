@@ -1,161 +1,75 @@
 ---
 name: insurance-dashboard
-description: 车险业务分析仪表板生成器。支持单周静态分析和多周趋势分析，生成多维度交互式仪表板，包括综合成本率分析、保费计划达成、边际贡献、新能源车对比、分支机构绩效、时间序列趋势等。当用户需要分析车险数据、生成业务报告、评估分支机构表现、进行保险产品盈利性分析、或查看多周业务趋势时使用此技能。
+description: 车险业务数据分析与仪表板数据生成技能。支持单周与多周 CSV 数据校验、核心指标与多维结构化 JSON 汇总，以及基于实测汇总结果构建交互式 HTML 仪表板与口径解读。适用于车险数据校验、单周/多周业务分析、新能源车对比、分支机构绩效、风险分级分析及指标口径咨询。
 ---
 
 # 车险业务分析仪表板
 
-专为中国车险行业设计的数据分析与可视化工具，自动生成交互式业务仪表板。
+## 1. 目标、意图与口径边界
 
-## 核心功能
+- **区分咨询与执行**：用户仅询问指标定义、字段含义、阈值解释或方案对比时，直接依据本仓文档作答，不虚构数据或执行无关脚本；用户明确委托分析具体数据（包括以问句形式发起的委托）时，基于真实文件校验、计算并交付目标产物。
+- **区分已有口径与未决口径**：
+  - 核心指标公式以 `references/metrics-calculation.md` 为准，比率聚合必须**先汇总分子与分母，再计算比率**，禁止对行级比率直接取算术平均。
+  - 预警阈值、保费计划目标口径、同比/环比基期等业务参数不在脚本中硬编码；`references/metrics-calculation.md` 中的分层区间仅为参考。任务依赖未约定或存在冲突的阈值/口径时，先向用户确认，或在用户允许自行分析时显式标明所采用的参考假设。
+- **用户质疑与事实纠错**：当用户质疑某个数字、公式或结论时，先回查原始 CSV、脚本实测输出与 `references/metrics-calculation.md` 核实事实，依据证据修正或坚持判断，不无条件迎合。
+- **状态查询与暂停**：暂停后的状态查询仅汇报当前真实进度与已产出结果，不视作继续写入、推送或扩大范围的新授权。
 
-### 单周分析
-1. **综合成本率分析** - 赔付率、费用率、综合成本率多维度监控
-2. **保费与边际贡献** - 保费计划达成率、边际贡献分析
-3. **新能源车专项** - NEV vs 传统车全方位对比
-4. **分支机构绩效** - 多层级组织绩效雷达图与排名
-5. **风险分级分析** - 按风险等级评估定价合理性
-6. **业务类型优化** - 细分业务类型盈利性对比
+## 2. 实际能力与可执行契约
 
-### 多周趋势分析（新增）⭐
-1. **时间序列分析** - 周度/月度保费、成本率、边际贡献趋势
-2. **同比环比对比** - 自动计算增长率和变化趋势
-3. **多维度联动** - 按不同维度查看趋势变化
-4. **交互式钻取** - 点击任意数据点深入查看明细
-5. **预警系统** - 自动标记异常波动和风险点
+本仓库的 Python 脚本负责**数据校验与结构化 JSON 汇总**，日志输出至 `stderr`，纯净 JSON 输出至 `stdout`（或 `--output` 指定文件），出错时返回非零退出码：
 
-## 数据字段说明
+### 单周分析（`scripts/generate_dashboard.py`）
 
-关键字段参考 `references/data-schema.md`。
+```bash
+# 仅校验必需字段、数值与周数范围
+python3 scripts/generate_dashboard.py --input data.csv --mode comprehensive --validate-only
 
-## 快速使用
+# 位置参数形式（向后兼容）
+python3 scripts/generate_dashboard.py data.csv comprehensive
 
-### 单周分析
-
-```python
-python scripts/generate_dashboard.py \
-  --input data.csv \
-  --output dashboard.html \
-  --mode comprehensive
+# 命名参数形式（可选模式: comprehensive | nev | branch | risk）
+python3 scripts/generate_dashboard.py --input data.csv --mode nev --output summary.json
 ```
 
-### 多周趋势分析（新增）⭐
+### 多周趋势分析（`scripts/multi_week_analyzer.py`）
 
-```python
-# 分析多个周的数据文件
-python scripts/multi_week_analyzer.py "data/week_*.csv"
-
-# 或指定具体文件
-python scripts/multi_week_analyzer.py data/week_42.csv data/week_43.csv data/week_44.csv
+```bash
+# 通配符模式（用引号防止 shell 过早展开）或直接传入多个文件
+python3 scripts/multi_week_analyzer.py "data/week_*.csv" --output trend.json
+python3 scripts/multi_week_analyzer.py data/week_45.csv data/week_46.csv --validate-only
 ```
 
-输出包含:
-- 每周核心指标变化趋势
-- 新能源车vs传统车时间序列对比
-- 分支机构多周绩效跟踪
-- 业务类型演变趋势
+### 能力边界（脚本 vs Agent 承接）
 
-### 专项分析
+| 能力 | 实际归属与要求 |
+|------|----------------|
+| CSV 校验与核心指标/维度 JSON 汇总 | 由上述两个脚本直接执行（支持 UTF-8 及 UTF-8 with BOM，自动以安全除法避免除零产生 `Infinity`/`NaN`） |
+| 交互式 HTML 仪表板 | 脚本**不直接渲染 HTML**；需先运行脚本获取经验证的 JSON，再结合 `assets/themes.json`（按需）组装 HTML |
+| 同比/环比增长率、计划达成率、自定义预警 | 脚本当前不自动计算；需在确认数据具备对应字段（如去年同期、`premium_plan_yuan`）与业务口径后单独计算 |
+| PDF / PPTX / XLSX 导出 | 本仓库脚本**未内置**导出器；用户需要时须如实说明，仅在具备外部工具且符合授权时转换，或交付 HTML/JSON |
 
-```python
-# 新能源车分析
-python scripts/generate_dashboard.py --mode nev
+## 3. 安全、隐私与验证红线
 
-# 分支机构绩效
-python scripts/generate_dashboard.py --mode branch
+- **数据隐私与仓库边界**：真实保单/理赔 CSV 与含业务明细的输出文件严禁提交到 Git、上传公开仓库或用 Git LFS 追踪（遵守 `.gitignore` 对 `*.csv`、`*.xlsx`、`outputs/*` 的忽略规则）。
+- **外部写入须明确授权**：`git push`、创建 Release、发布 GitHub Pages、配置自动提交工作流、修改本仓以外文件或覆盖既有输出，均须获得用户逐项明确授权，不得假定自动执行。
+- **实测与如实报告**：仅依据实际命令结果汇报指标与交付状态；区分“脚本已计算”“HTML 已组装”与“未执行/受阻”。发生文件缺失、字段缺失、零分母告警或校验失败时，保留原始错误并如实报告，禁止静默忽略或编造数据。
 
-# 风险分级
-python scripts/generate_dashboard.py --mode risk
-```
+## 4. 按需参考入口与缺失降级
 
-## 工作流程
+按任务需求查阅对应文档，避免在无需细则时全量加载：
 
-### 步骤 1: 数据验证
+| 触发条件 | 参考入口 |
+|----------|----------|
+| 核对 CSV 字段名、类型、枚举与保费口径区别 | `references/data-schema.md` |
+| 核对赔付率/费用率/综合成本率等公式、加权聚合与参考分层区间 | `references/metrics-calculation.md` |
+| 快速上手与单周分析场景示例 | `references/quick-start.md` |
+| 多周时间序列组织方式与常见分析思路 | `references/multi-week-guide.md` |
+| 编码报错、缺失字段、除零或大文件处理排障 | `references/troubleshooting.md` |
+| 配色主题与图表调色板 Token | `assets/themes.json` |
+| 可选的 Git/GitHub 集成参考（涉及远端写入须单独授权） | `references/github-integration.md` |
 
-首先使用 `scripts/validate_data.py` 检查数据完整性：
-- 必需字段是否存在
-- 数值字段是否合法
-- 日期格式是否正确
+### 入口或字段缺失时的处理
 
-### 步骤 2: 生成仪表板
-
-调用 `scripts/generate_dashboard.py` 生成交互式 HTML：
-- 自动计算衍生指标（赔付率、费用率、综合成本率）
-- 生成多维度图表（折线图、柱状图、雷达图、散点图）
-- 应用 McKinsey 风格或 Apple 风格主题
-
-### 步骤 3: 输出报告
-
-支持多种输出格式：
-- **HTML** - 交互式仪表板（推荐）
-- **PDF** - 管理层汇报用
-- **PPTX** - 演示文稿格式
-
-## 可视化样式
-
-### 主题选择
-
-默认提供两种主题：
-1. **McKinsey** - 专业商务风格，深蓝+橙色
-2. **Apple** - 现代简约风格，渐变色系
-
-在 `assets/themes.json` 中可自定义配色方案。
-
-### 图表类型
-
-- **趋势图** - 周度/月度数据变化
-- **对比柱状图** - 多维度业务对比
-- **雷达图** - 分支机构综合评分
-- **散点图** - 风险收益分布
-- **热力图** - 业务类型交叉分析
-
-## 高级功能
-
-### 自动预警
-
-设置阈值自动标记异常：
-```python
-{
-  "loss_ratio_threshold": 0.70,  # 赔付率超70%预警
-  "expense_ratio_threshold": 0.30,  # 费用率超30%预警
-  "combined_ratio_threshold": 1.0   # 综合成本率超100%预警
-}
-```
-
-### 同比环比分析
-
-自动计算同比、环比变化率，需要历史数据支持。
-
-### 钻取功能
-
-点击图表元素可钻取到明细数据（HTML 版本支持）。
-
-## 关键指标计算
-
-参见 `references/metrics-calculation.md` 了解详细公式：
-- 赔付率 = 已发生赔款 / 满期保费
-- 费用率 = 费用金额 / 签单保费
-- 综合成本率 = 赔付率 + 费用率
-- 边际贡献率 = 边际贡献金额 / 签单保费
-
-## 常见使用场景
-
-1. **周报生成** - 自动处理每周更新的数据，生成标准化业务报告
-2. **月度复盘** - 汇总月度数据，对比目标完成情况
-3. **专项调研** - 针对新能源车、特定业务类型或高风险客户进行深度分析
-4. **绩效评估** - 按组织层级评估分支机构表现，生成排名与雷达图
-
-## 注意事项
-
-- 确保 CSV 文件编码为 UTF-8 with BOM
-- 数值字段不应包含千分位分隔符
-- 日期格式应为 YYYY-MM-DD
-- 周数字段 `week_number` 应为 1-53 的整数
-
-## 故障排除
-
-常见问题参考 `references/troubleshooting.md`。
-
-## 更新日志
-
-技能版本遵循语义化版本规范，当前版本：1.0.0
+1. **参考文档或主题文件缺失**：如实报告缺失路径，通过脚本 `--help` 或源码确认真实接口，或请用户补充业务定义，不凭记忆补造路径或参数。
+2. **CSV 缺少核心必需字段或当前模式必需字段**：执行 `--validate-only` 获取完整缺失字段清单，向用户报告缺项与可能的列名映射，停止受影响指标计算，不填补虚假零值。
+3. **CSV 缺少非必需维度字段**（如多周分析缺少 `is_new_energy_vehicle` 或单周 `comprehensive` 模式缺少风险等级）：继续计算不受影响的指标，并在交付结果中显式注明跳过的维度。

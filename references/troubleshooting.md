@@ -24,15 +24,15 @@ df = pd.read_csv('data.csv', encoding='gbk')
 
 ### 2. 除零错误
 
-**问题**: `ZeroDivisionError: division by zero`
+**问题**: `ZeroDivisionError: division by zero` 或指标出现 `Infinity`/`NaN`
 
 **原因**: 某些分组的满期保费或签单保费为零
 
 **解决方案**:
-脚本已内置安全除法，如果仍出现此错误，检查数据完整性:
+脚本内置安全除法（`safe_pct_scalar` / `safe_pct_series`），遇分母为 0 时返回 `0.0` 并在 `stderr` 输出警告。如需排查源数据中的零分母记录，可执行:
 ```python
-# 检查空值
-df[df['matured_premium_yuan'] == 0]
+# 检查满期保费为 0 或空值
+df[df['matured_premium_yuan'].isna() | (df['matured_premium_yuan'] == 0)]
 ```
 
 ---
@@ -114,17 +114,21 @@ body {
 
 ### 7. 缺失字段
 
-**问题**: `KeyError: 'is_new_energy_vehicle'`
+**问题**: `KeyError: 'is_new_energy_vehicle'` 或脚本返回非零退出码并提示缺少必需字段
 
-**原因**: CSV 文件缺少必需字段
+**原因**: CSV 文件缺少核心财务字段或当前分析模式必需的维度字段
 
 **解决方案**:
-运行数据验证脚本:
+使用脚本内置校验模式检查缺失字段与数值异常:
 ```bash
-python scripts/validate_data.py data.csv
+# 单周数据校验（可按需指定 --mode comprehensive|nev|branch|risk）
+python3 scripts/generate_dashboard.py --input data.csv --mode nev --validate-only
+
+# 多周数据校验
+python3 scripts/multi_week_analyzer.py "data/week_*.csv" --validate-only
 ```
 
-查看缺失字段并补充数据。
+根据返回的 `errors` 清单补充字段或核对列名映射。
 
 ---
 

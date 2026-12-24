@@ -10,12 +10,11 @@
 
 ## ✨ 特性
 
-- 📊 **单周静态分析** - 全面的业务指标监控
-- 📈 **多周趋势分析** - 时间序列洞察与预测
-- 🎨 **交互式可视化** - 基于 Chart.js 的动态仪表板
-- 🔄 **多维度联动** - 灵活的数据筛选与钻取
-- ⚡ **自动化报告** - 一键生成专业分析报告
-- 🎯 **风险预警** - 智能识别异常指标
+- 📊 **单周静态分析** - CSV 校验与核心指标、维度结构化 JSON 汇总
+- 📈 **多周趋势分析** - 多文件/通配符聚合与时间序列 JSON 输出
+- 🎨 **主题与可视化素材** - 内置 `assets/themes.json` 配色与图表调色板，便于组装 Chart.js 交互式 HTML 仪表板
+- 🔄 **多维度拆解** - 支持新能源车、分支机构、风险分级、险种与业务类型维度
+- ✅ **内置数据校验** - 通过 `--validate-only` 检查必需字段、数值与周数范围，出错返回非零退出码
 
 ---
 
@@ -34,29 +33,33 @@ pip install -r requirements.txt
 
 ### 基础使用
 
-**单周分析：**
+**数据校验（单周/多周）：**
 ```bash
-python scripts/generate_dashboard.py data/week_46.csv
+python3 scripts/generate_dashboard.py --input data/week_46.csv --validate-only
+python3 scripts/multi_week_analyzer.py "data/week_*.csv" --validate-only
 ```
 
-**多周趋势分析：**
+**单周分析（输出结构化 JSON）：**
 ```bash
-python scripts/multi_week_analyzer.py "data/week_*.csv"
+python3 scripts/generate_dashboard.py data/week_46.csv
+# 或使用命名参数写入文件
+python3 scripts/generate_dashboard.py --input data/week_46.csv --mode comprehensive --output summary.json
 ```
 
-### 与 Claude 配合使用
-
-这是一个 **Claude Skill**，可以直接在 Claude 对话中使用：
-
+**多周趋势分析（输出结构化 JSON）：**
+```bash
+python3 scripts/multi_week_analyzer.py "data/week_*.csv" --output trend_data.json
+# 也支持直接传入多个文件
+python3 scripts/multi_week_analyzer.py data/week_45.csv data/week_46.csv --output trend_data.json
 ```
-请用我的保单数据生成业务仪表板
-```
 
-Claude 会自动：
-1. 读取你的数据
-2. 运行分析脚本
-3. 生成交互式可视化
-4. 提供业务洞察
+### 作为 Agent Skill 使用
+
+本仓库根目录包含标准 `SKILL.md`，可在支持 Agent Skills 的工具中加载使用：
+
+- **口径/字段咨询**：直接基于 `references/metrics-calculation.md` 和 `references/data-schema.md` 回答，不虚构数据。
+- **数据分析委托**：提供本地 CSV 路径后，先运行脚本校验并输出实测 JSON，再按需结合 `assets/themes.json` 组装 HTML 仪表板或业务解读。
+- **安全边界**：真实保单/理赔 CSV 及含业务明细的输出严禁提交到 Git；任何远端推送或发布均须用户明确授权。
 
 ---
 
@@ -65,9 +68,9 @@ Claude 会自动：
 ### 1. 核心指标分析
 
 - **综合成本率** - 赔付率 + 费用率
-- **边际贡献** - 保费 - 赔款 - 费用
+- **边际贡献** - 基于 `marginal_contribution_amount_yuan` 汇总计算边际贡献额及边际贡献率
 - **保费规模** - 签单保费、满期保费
-- **业务量** - 保单件数、出险频率
+- **业务量** - 保单件数、出险件数与出险率
 
 ### 2. 专项分析
 
@@ -80,10 +83,10 @@ Claude 会自动：
 
 ### 3. 多周趋势
 
-- ⏱️ 时间序列图表
-- 📉 同比/环比分析
-- 🎯 趋势预测
-- ⚠️ 异常检测
+- ⏱️ 周度核心指标时间序列 JSON
+- 🚗 新能源车 vs 传统车周度对比
+- 🏢 分支机构、业务类型、险种、风险等级多周拆解
+- 📐 同比/环比与自定义预警可在 JSON 基础上按确认的业务口径扩展计算
 
 ---
 
@@ -91,54 +94,58 @@ Claude 会自动：
 
 ```
 insurance-dashboard-skill/
-├── SKILL.md                    # Claude Skill 主文档
+├── SKILL.md                    # Agent Skill 指令母本
 ├── README.md                   # 项目说明
 ├── requirements.txt            # Python 依赖
-├── .gitignore                  # Git 忽略配置
+├── .gitignore                  # Git 忽略配置（默认忽略 CSV/XLSX/outputs）
 │
-├── scripts/                    # 分析脚本
-│   ├── generate_dashboard.py  # 单周分析
-│   └── multi_week_analyzer.py # 多周趋势
+├── scripts/                    # 数据校验与 JSON 汇总脚本
+│   ├── generate_dashboard.py  # 单周校验与汇总
+│   └── multi_week_analyzer.py # 多周校验与趋势汇总
 │
-├── references/                 # 参考文档
+├── references/                 # 按需参考文档
 │   ├── data-schema.md         # 数据字段说明
 │   ├── metrics-calculation.md # 指标计算公式
 │   ├── quick-start.md         # 快速入门
 │   ├── multi-week-guide.md    # 多周分析指南
 │   ├── troubleshooting.md     # 故障排除
-│   └── github-integration.md  # GitHub 集成
+│   └── github-integration.md  # GitHub 集成参考
+│
+├── tests/                      # 合成数据单元测试与指令契约校验
+│   ├── test_scripts.py        # 脚本功能与回归测试
+│   └── test_instruction_contract.py # SKILL.md 与引用完整性校验
 │
 └── assets/                     # 资源文件
-    └── themes.json            # 可视化主题配置
+    └── themes.json            # 可视化主题配色配置
 ```
 
 ---
 
 ## 💡 使用示例
 
-### 示例 1: 生成周报
+### 示例 1: 生成单周汇总 JSON
 
 ```bash
-python scripts/generate_dashboard.py \
-  data/2025保单第46周变动成本明细表.csv \
-  --output reports/week_46_report.html
+python3 scripts/generate_dashboard.py \
+  --input data/2025保单第46周变动成本明细表.csv \
+  --output reports/week_46_summary.json
 ```
 
-### 示例 2: 新能源车分析
+### 示例 2: 新能源车专项分析
 
 ```bash
-python scripts/generate_dashboard.py \
-  data/week_46.csv \
+python3 scripts/generate_dashboard.py \
+  --input data/week_46.csv \
   --mode nev \
-  --output nev_analysis.html
+  --output nev_analysis.json
 ```
 
 ### 示例 3: 多周趋势对比
 
 ```bash
-python scripts/multi_week_analyzer.py \
+python3 scripts/multi_week_analyzer.py \
   data/week_{42..46}.csv \
-  > trend_data.json
+  --output trend_data.json
 ```
 
 ---
@@ -187,12 +194,11 @@ CSV 文件必需字段：
 
 参考 [github-integration.md](references/github-integration.md) 设置自动化工作流。
 
-### 导出格式
+### 输出形态说明
 
-- **HTML** - 交互式仪表板（默认）
-- **PDF** - 打印和分享
-- **PPTX** - 演示文稿
-- **JSON** - 数据接口
+- **JSON** - 脚本直接输出的结构化指标与趋势数据包（`stdout` 或 `--output`）
+- **HTML** - 基于脚本输出的 JSON 与 `assets/themes.json` 组装的交互式仪表板
+- **PDF / PPTX / XLSX** - 本仓库脚本未内置导出器，如需此类格式需借助外部工具或另行开发
 
 ---
 
